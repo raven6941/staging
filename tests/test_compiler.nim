@@ -6,7 +6,8 @@
 
 import staging/framework
 import staging/anf
-import std/[os, osproc, sequtils, strutils, times]
+import testutil
+import std/[os, sequtils, strutils, times]
 
 type
   Base[I, B] = object
@@ -302,11 +303,14 @@ proc emitProgram(b: Block, x: int): string =
 proc runEmitted(b: Block, x: int): int =
   let stamp = $int(epochTime())
   let source = getTempDir() / ("staging_compiler_" & stamp & ".nim")
+  let exe = source.changeFileExt("")
   writeFile(source, emitProgram(b, x))
-  let (output, code) = execCmdEx("export PATH=\"$HOME/.nimble/bin:$PATH\"; nim c -r --nimcache:/tmp/nimcache-emitted-compiler92 --hints:off " & quoteShell(source))
-  removeFile(source)
-  doAssert code == 0, output & "\nSOURCE:\n" & emitProgram(b, x)
-  parseInt(output.strip().splitLines()[^1])
+  try:
+    let output = compileRun(source, exe, getTempDir(), nimcache = "/tmp/nimcache-emitted-compiler92")
+    parseInt(output.splitLines()[^1])
+  finally:
+    removeFile(source)
+
 
 type BlockExp = ref object of Exp
   blk: Block

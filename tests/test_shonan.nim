@@ -1,6 +1,7 @@
 import staging/framework
 import staging/arrays
-import std/[os, osproc, strutils, times, sequtils]
+import testutil
+import std/[os, strutils, times, sequtils]
 
 type
   ShonanKind = enum skInput, skLit, skAdd, skMul, skEq, skLt, skDecl, skRead,
@@ -177,14 +178,6 @@ proc emitDecl(v: Var[int]): string =
   let n = ShonanNode(v.node); "var " & n.name & " = " & emitInt(n.init)
 proc emitArr(a: Arr[int]): string =
   let n = ShonanNode(a.node); "var " & n.name & " = newSeq[int](" & emitInt(n.init) & ")"
-proc compileRun(src, exe, dir: string): string =
-  let nim = findExe("nim"); doAssert nim.len > 0
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " & quoteShell(src), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
-
 proc direct(matrix: seq[seq[int]], v: seq[int]): seq[int] =
   result = newSeq[int](matrix.len)
   for i, row in matrix:

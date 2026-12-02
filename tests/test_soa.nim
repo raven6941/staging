@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[os, osproc, sequtils, strutils, times]
+import testutil
+import std/[os, sequtils, strutils, times]
 
 type
   Complex = object
@@ -146,15 +147,6 @@ proc emitVector(v: VectorComplex): string =
   else: result &= emitArray(v.im)
 proc emitComplex(c: Complex): string =
   "Complex(re: " & emitFloat(c.re) & ", im: " & emitFloat(c.im) & ")"
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  let built = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-    " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert built.exitCode == 0, built.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
 
 when isMainModule:
   let dir = getTempDir() / ("staging-soa-" & $getCurrentProcessId() & "-" & $int(epochTime() * 1000))

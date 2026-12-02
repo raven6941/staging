@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[os, osproc, strutils, times, tables]
+import testutil
+import std/[os, strutils, times, tables]
 
 type
   Kind = enum skInput, skLen, skZeros, skPlus, skFill, skZip
@@ -165,16 +166,6 @@ proc emitProgram(p: SumProgram): string =
   let expression = if p.fused: emitElement(p.source, "sumIndex") else: sourceName & "[sumIndex]"
   deps & "\nvar sum = 0.0\nvar sumIndex = 0\nwhile sumIndex < len(" &
     arrayLengthText(p.source) & "):\n  sum += " & expression & "\n  sumIndex += 1\n"
-
-proc compileRun(src, exe, dir: string): string =
-  let nim = findExe("nim"); doAssert nim.len > 0
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(src), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 when isMainModule:
   var inputSerial = 0

@@ -21,7 +21,8 @@
 
 import staging/framework
 import staging/structs
-import std/[math, os, osproc, sequtils, strutils, times]
+import testutil
+import std/[math, os, sequtils, strutils, times]
 
 type
   Complex = Prod2[float, float]
@@ -141,16 +142,6 @@ proc emitFloat(r: Rep[float]): string =
   of ckRe: emitCplx(node.cplx) & ".re"
   of ckIm: emitCplx(node.cplx) & ".im"
   else: raise newException(ValueError, "bad float expression: " & $node.kind)
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  let built = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert built.exitCode == 0, built.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
 
 proc checkClose(got: seq[float], want: DirectComplex) =
   doAssert got.len == 2

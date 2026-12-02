@@ -1,6 +1,7 @@
 import staging/framework
 import staging/arrays
-import std/[os, osproc, sequtils, strutils, times]
+import testutil
+import std/[os, sequtils, strutils, times]
 
 type
   K = enum kInput, kDecl, kLen, kRead, kWrite, kAdd, kSub, kMul, kLe,
@@ -119,12 +120,6 @@ proc es(x: Rep[Unit], ind = ""): string =
 proc decl(a: Arr[float]): string = "var output = newSeq[float](len(input))"
 proc decl(v: Var[int]): string = "var " & N(v.node).name & " = " & ei(N(v.node).iinit)
 proc decl(v: Var[float]): string = "var " & N(v.node).name & " = " & ef(N(v.node).finit)
-proc run(src, exe, dir: string): string =
-  let r = execCmdEx(quoteShell(findExe("nim")) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " & quoteShell(src), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  let q = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert q.exitCode == 0, q.output
-  q.output.strip
 proc direct(a: seq[float]): seq[float] =
   result = newSeq[float](a.len)
   for j in 2 .. a.len - 3:
@@ -146,7 +141,7 @@ when isMainModule:
     var s = "var input = @[" & a.mapIt($it).join(", ") & "]\n" & decl(p.output) & "\n" & decl(p.j) & "\n" & decl(p.w1Prev) & "\n" & decl(p.w1Cur) & "\n" & decl(p.w1Next) & "\n" & decl(p.wmCur) & "\n" & decl(p.wmNext) & "\n" & decl(p.w2Prev) & "\n" & decl(p.w2Cur) & "\n" & text & "\n"
     for i in 0 ..< n: s.add("echo output[" & $i & "]\n")
     writeFile(src, s)
-    let got = run(src, dir / "residual", dir).splitLines
+    let got = compileRun(src, dir / "residual", dir).splitLines
     let want = direct(a)
     for i in 0 ..< n: doAssert abs(parseFloat(got[i]) - want[i]) < 1e-8, $i & " got=" & got[i] & " want=" & $want[i]
     removeDir(dir)

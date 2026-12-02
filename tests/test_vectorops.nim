@@ -3,7 +3,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[os, osproc, strutils, times]
+import testutil
+import std/[os, strutils, times]
 
 type
   Vector[T] = Arr[T]
@@ -215,14 +216,6 @@ proc emitVectorDecl(v: Arr[float]): string =
       "  " & n.name & "[randIndex] = float((randIndex * 17 + 3) mod 101)\n" &
       "  randIndex += 1"
   else: raise newException(ValueError, "not a vector declaration")
-
-proc compileRun(src, exe, dir: string): string =
-  let nim = findExe("nim"); doAssert nim.len > 0
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " & quoteShell(src), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 when isMainModule:
   let values = @[1.0, 2.5, -1.5, 4.0]

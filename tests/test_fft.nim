@@ -1,7 +1,8 @@
 import staging/framework
 import staging/structs
 import staging/arrays
-import std/[math, os, osproc, sequtils, strutils, times]
+import testutil
+import std/[math, os, sequtils, strutils, times]
 
 type
   Complex = Prod2[float, float]
@@ -134,15 +135,6 @@ proc es(x: Rep[Unit]): string =
   if n.a != nil and n.b != nil:
     return es(n.a) & "\n" & es(n.b)
   N(n.arr.node).name & "[" & ei(n.index) & "] = " & ef(n.value)
-
-proc compileRun(source, exe, dir: string): string =
-  let r = execCmdEx(quoteShell(findExe("nim")) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " & quoteShell(source),
-    {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  let q = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert q.exitCode == 0, q.output
-  q.output.strip
 
 proc direct(a: seq[float]): seq[float] =
   let n = a.len div 2

@@ -6,7 +6,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[algorithm, os, osproc, strutils, sequtils, tables]
+import testutil
+import std/[algorithm, os, strutils, sequtils, tables]
 
 type
   FieldKind = enum fkString, fkInt
@@ -552,15 +553,6 @@ proc emitStmt(x: Rep[Unit]; ind=""): string =
     if n.arrStr != nil: ind & QueryNode(n.arrStr.node).name & "[" & emitInt(n.index) & "] = " & emitString(n.svalue)
     else: ind & QueryNode(n.arr.node).name & "[" & emitInt(n.index) & "] = " & emitInt(n.value)
   else: ind & "discard"
-
-proc compileRun(source, exe, dir: string; args = ""): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0, "nim compiler not found"
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir/"nimcache") & " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath,poStdErrToStdOut}, workingDir=dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe) & (if args.len == 0: "" else: " " & quoteShell(args)), {poUsePath,poStdErrToStdOut}, workingDir=dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 proc hasRuntimeScan(q: Operator): bool =
   case q.kind

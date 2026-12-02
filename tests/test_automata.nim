@@ -1,7 +1,8 @@
 ## Staged subset construction: an NFA becomes mutually recursive residual DFA procs.
 
 import staging/framework
-import std/[algorithm, os, osproc, sequtils, strutils, tables, times]
+import testutil
+import std/[algorithm, os, sequtils, strutils, tables, times]
 
 type
   CharSet = enum csChar, csWild
@@ -204,15 +205,6 @@ proc emitDfa(r: Rep[DFAState]): string =
   of akApp: emitFun(n.fn) & "(" & emitCharExpr(n.arg) & ")"
   of akIf: "(if " & emitBool(n.cond) & ": " & emitDfa(n.thenState) & " else: " & emitDfa(n.elseState) & ")"
   else: raise newException(ValueError, "not a DFA expression: " & $n.kind)
-
-proc compileRun(source, exe, dir, input: string): string =
-  let nim = findExe("nim"); doAssert nim.len > 0, "nim compiler not found on PATH"
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-    " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe) & " " & quoteShell(input), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 when isMainModule:
   let nfa = findAab()

@@ -1,17 +1,8 @@
 ## Vector[Complex] arithmetic over the mixed Cartesian/Polar SoA.
 
+import testutil
 import test_soa_mixed
-import std/[math, os, osproc, sequtils, strutils, times]
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  let built = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert built.exitCode == 0, built.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
+import std/[math, os, sequtils, strutils, times]
 
 proc cartesian(x: Complex): Complex =
   if x.clzz == ctCartesian: x

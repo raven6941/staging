@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/structs
-import std/[math, os, osproc, sequtils, strutils, times]
+import testutil
+import std/[math, os, sequtils, strutils, times]
 
 type
   ClassTag = enum ctCartesian, ctPolar
@@ -132,15 +133,6 @@ proc emitFloat(r: Rep[float]): string =
   of ukR: emitCplx(n.cplx) & ".r"
   of ukPhi: emitCplx(n.cplx) & ".phi"
   else: raise newException(ValueError, "bad float node")
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  let b = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-    " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert b.exitCode == 0, b.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 proc check(got: seq[float], want: DirectComplex) =
   doAssert got.len == 2

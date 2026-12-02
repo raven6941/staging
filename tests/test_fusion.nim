@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[os, osproc, strutils, times, tables]
+import testutil
+import std/[os, strutils, times, tables]
 
 type
   Vector[T] = Arr[T]
@@ -138,16 +139,6 @@ proc emitArray(v: Arr[float]; seen: var Table[string, bool]): string =
 proc residual(v: Arr[float]): string =
   var seen = initTable[string, bool]()
   emitArray(v, seen)
-
-proc compileRun(src, exe, dir: string): string =
-  let nim = findExe("nim"); doAssert nim.len > 0
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(src), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 when isMainModule:
   var inputSerial = 0

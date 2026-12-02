@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[os, osproc, strutils, times]
+import testutil
+import std/[os, strutils, times]
 
 type
   Kind = enum tkInput, tkLen
@@ -82,17 +83,6 @@ proc emitResidual(q: Query): string =
   result &= "echo used\n"
   result &= "for j in 0 ..< used:\n"
   result &= "  echo groupKeys[j], \" \", sums[j]"
-
-proc compileRun(src, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(src), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 type GroupResult = object
   key: int
