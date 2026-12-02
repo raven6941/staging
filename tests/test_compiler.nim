@@ -6,7 +6,7 @@
 
 import staging/framework
 import staging/anf
-import std/[os, osproc, strutils, times]
+import std/[os, osproc, sequtils, strutils, times]
 
 type
   Base[I, B] = object
@@ -411,7 +411,9 @@ proc runAnfPipeline(b: Block): Block =
   # pair is not called here: it cannot rebuild nested Block fields from
   # references, so it would mis-rebuild the while body as its condition.
   let initial = blockAnf(b, cb)
+  doAssert checkAnf(initial, cb).len == 0
   let piped = dceAnf(licmAnf(cseAnf(initial, cb), cb), cb)
+  doAssert checkAnf(piped, cb).len == 0
   fromBlockAnf(piped, cb)
 
 when isMainModule:
@@ -436,6 +438,20 @@ when isMainModule:
   let loopResidual = reifyBlock(loopCtx, proc(): Rep[int] =
     loopDemo(stagedSym(loopCtx), stagedLoopSym(loopCtx)))
   doAssert directLoop == 18
+  let productionCb = anfCallbacks()
+  let productionInitial = blockAnf(loopResidual, productionCb)
+  doAssert checkAnf(productionInitial, productionCb).len == 0
+  var brokenFree = productionCb
+  brokenFree.freeVars = proc(e: Exp): seq[string] = @[]
+  doAssert checkAnf(productionInitial, brokenFree).
+    anyIt(it.startsWith("freeVars:"))
+  var brokenWrite = productionCb
+  brokenWrite.rebuild = proc(e: Exp; kids: seq[Exp]): Exp =
+    if e of Def and Def(e).kind == dkWrite:
+      Def(kind: dkWrite, varExp: Def(e).varExp, value: kids[0])
+    else: anfRebuild(e, kids)
+  doAssert checkAnf(productionInitial, brokenWrite).
+    anyIt(it.startsWith("rebuild:"))
   let optimized = runAnfPipeline(loopResidual)
   var loop: Def = nil
   var loopIdx = -1

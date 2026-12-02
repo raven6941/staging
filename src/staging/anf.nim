@@ -54,6 +54,19 @@
 ## - A rewrite rule must return an atom (literal, input, or reference)
 ##   or its input unchanged; returning a composite node is a client bug
 ##   and is asserted against.
+## - `checkAnf` is an opt-in callback-consistency checker. It checks rebuild
+##   round-trips, direct-child free-variable coverage, root-local purity and
+##   totality attestations, lexical dangling references, and ANF shape. It
+##   returns tagged violations rather than raising. Free-variable coverage is
+##   scoped to what LICM's region-local guard consults (same-list bindings
+##   and enclosing binders): references to enclosing-list bindings need not
+##   be listed, which is what keeps the Var-read exclusion checkable (a cell
+##   identity names an enclosing dkDecl binding). The checks are limited by
+##   the callbacks: rebuild is only as discriminating as `key` (the demo's
+##   `dkSeq` key is intentionally "discard"), and the demo adapter does not
+##   flatten `dkIf` blocks, so such bindings are not expected to pass ANF-form
+##   checking. It also cannot mechanically check `read()`'s distinct-key
+##   obligation without `isPure`.
 
 import std/[algorithm, tables]
 
@@ -83,6 +96,123 @@ type
     ## the binding avoids introducing a second client IR while making region
     ## boundaries explicit to all ANF passes.
     nested*: seq[AnfProg[T]]
+
+proc checkAnf*[T](prog: AnfProg[T]; cb: AnfCallbacks[T];
+                  freeNames: openArray[string] = []): seq[string] =
+  ## Validate the obligations documented above without changing the program.
+  var violations: seq[string] = @[]
+  var free = initTable[string, bool]()
+  for name in freeNames: free[name] = true
+
+  proc add(tag, name, detail: string) =
+    violations.add(tag & name & " " & detail)
+
+  proc walkRebuild(node: T; name: string) =
+    var kids: seq[T] = @[]
+    for child in cb.children(node):
+      walkRebuild(child, name)
+      kids.add(child)
+    # This deliberately trusts key for structural discrimination.
+    if cb.key(cb.rebuild(node, kids)) != cb.key(node):
+      add("rebuild:", name, "key changed after rebuilding")
+
+  proc directRefs(node: T): seq[string] =
+    for child in cb.children(node):
+      let refName = cb.refName(child)
+      if refName.len > 0: result.add(refName)
+
+  proc checkPurity(node: T; name: string) =
+    if not cb.isPure.isNil and cb.isPure(node):
+      for child in cb.children(node):
+        if not cb.isPure(child):
+          add("purity:", name, "pure root has impure direct child")
+  proc checkTotality(node: T; name: string) =
+    if not cb.isTotal.isNil and cb.isTotal(node):
+      for child in cb.children(node):
+        if not cb.isTotal(child):
+          add("totality:", name, "total root has non-total direct child")
+
+  proc checkAnfNode(node: T; name: string; boundary: bool) =
+    if not boundary:
+      for child in cb.children(node):
+        if not cb.isAtomic(child):
+          add("anfForm:", name, "non-atomic direct child")
+
+  proc checkFree(node: T; name: string; sameList, binders: Table[string, bool]) =
+    ## LICM's region-local guard consults freeVars only for names bound in
+    ## the same list or bound by an enclosing boundary: a reference to an
+    ## enclosing-list binding stays valid when the binding is hoisted (the
+    ## enclosing binding is immutable and defined before the boundary), so
+    ## freeVars need not list it. This is also what makes the documented
+    ## Var-read exclusion checkable: a cell identity (a dkRead/dkWrite
+    ## varExp) names an enclosing dkDecl binding, and requiring it in
+    ## freeVars would contradict the exclusion.
+    ## Only bindings LICM could move are checked: an impure or non-total
+    ## binding never moves, so its freeVars is never consulted. In
+    ## particular a same-list dkRead's varExp names its own list's dkDecl
+    ## cell binding — requiring that name in freeVars would again
+    ## contradict the exclusion. Nil isPure/isTotal is treated as
+    ## movable (strict): the client has not attested otherwise.
+    if cb.freeVars.isNil: return
+    if not cb.isPure.isNil and not cb.isPure(node): return
+    if not cb.isTotal.isNil and not cb.isTotal(node): return
+    var vars = initTable[string, bool]()
+    for refName in directRefs(node):
+      if refName in sameList or refName in binders: vars[refName] = true
+    for refName in vars.keys:
+      var found = false
+      for supplied in cb.freeVars(node):
+        if supplied == refName: found = true
+      if not found: add("freeVars:", name, "missing " & refName)
+
+  proc checkDanglingNode(node: T; name: string; visible: Table[string, bool]) =
+    let refName = cb.refName(node)
+    if refName.len > 0 and refName notin visible and refName notin free:
+      add("dangling:", name, "unresolved " & refName)
+    for child in cb.children(node): checkDanglingNode(child, name, visible)
+
+  proc checkRegion(p: AnfProg[T]; inherited: Table[string, bool];
+                   regionName: string; binders: Table[string, bool]) =
+    var all = inherited
+    var ownNames = initTable[string, bool]()
+    for stmt in p.stmts:
+      all[stmt.name] = true
+      ownNames[stmt.name] = true
+    for i, stmt in p.stmts:
+      var earlier = inherited
+      for j in 0 ..< i: earlier[p.stmts[j].name] = true
+      var ownNested = initTable[string, bool]()
+      for nested in stmt.nested:
+        for childStmt in nested.stmts: ownNested[childStmt.name] = true
+      var rhsVisible = earlier
+      for nestedName in ownNested.keys: rhsVisible[nestedName] = true
+      if not cb.binders.isNil:
+        for binder in cb.binders(stmt.rhs): rhsVisible[binder] = true
+      let bindingName = regionName & stmt.name
+      checkFree(stmt.rhs, bindingName, ownNames, binders)
+      checkPurity(stmt.rhs, bindingName)
+      checkTotality(stmt.rhs, bindingName)
+      checkAnfNode(stmt.rhs, bindingName,
+                   not cb.isBoundary.isNil and cb.isBoundary(stmt.rhs))
+      walkRebuild(stmt.rhs, bindingName)
+      checkDanglingNode(stmt.rhs, bindingName, rhsVisible)
+      var nestedVisible = earlier
+      var childBinders = binders
+      if not cb.binders.isNil:
+        for binder in cb.binders(stmt.rhs):
+          nestedVisible[binder] = true
+          childBinders[binder] = true
+      for k, nested in stmt.nested:
+        checkRegion(nested, nestedVisible,
+                    bindingName & ".region" & $k & "/", childBinders)
+    checkAnfNode(p.result, regionName & "<result>", false)
+    walkRebuild(p.result, regionName & "<result>")
+    checkDanglingNode(p.result, regionName & "<result>", all)
+    checkPurity(p.result, regionName & "<result>")
+    checkTotality(p.result, regionName & "<result>")
+
+  checkRegion(prog, initTable[string, bool](), "", initTable[string, bool]())
+  result = violations
 
 proc hasEffect[T](node: T; cb: AnfCallbacks[T]): bool =
   if not cb.isPure.isNil and not cb.isPure(node): return true

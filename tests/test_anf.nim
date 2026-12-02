@@ -1,5 +1,5 @@
 import staging/anf
-import std/[tables]
+import std/[strutils, tables]
 
 type
   ExprKind = enum ekLit, ekInput, ekRef, ekAdd, ekMul, ekLoop, ekEffect, ekRead,
@@ -103,6 +103,11 @@ proc exprRefs(e: Expr): seq[string] =
   for child in exprChildren(e):
     for name in exprRefs(child):
       if name notin result: result.add(name)
+
+proc hasViolation(v: seq[string]; prefix: string): bool =
+  for item in v:
+    if item.startsWith(prefix): return true
+  false
 
 when isMainModule:
   let env = {"a": 3, "b": 5}.toTable
@@ -257,6 +262,39 @@ when isMainModule:
       if stmt.name == name: bound = true
     doAssert name in validNames or bound
   doAssert evalExpr(roundTripped, {"a": 3, "b": 5, "n": 4}.toTable) == 17
+
+  # Callback consistency checker: positive pipelines are clean, while the
+  # historical broken callbacks are load-bearing negative fixtures.
+  doAssert checkAnf(piped, licmCb).len == 0
+  var noFree = licmCb
+  noFree.freeVars = proc(e: Expr): seq[string] = @[]
+  doAssert hasViolation(checkAnf(multiMoved, noFree), "freeVars:")
+  var wrongAdd = licmCb
+  wrongAdd.rebuild = proc(e: Expr; kids: seq[Expr]): Expr =
+    if e.kind == ekAdd: add(kids[1], kids[1]) else: exprRebuild(e, kids)
+  doAssert hasViolation(checkAnf(multiMoved, wrongAdd), "rebuild:")
+  var dangling = piped
+  dangling.stmts.delete(0)
+  doAssert hasViolation(checkAnf(dangling, licmCb), "dangling:")
+  doAssert checkAnf(loopProg, licmCb).len == 0
+
+  let impureRoot = AnfProg[Expr](
+    stmts: @[AnfBinding[Expr](name: "x", rhs: add(effect(), lit(1)))],
+    result: refE("x"))
+  var pureCheck = licmCb
+  pureCheck.isPure = proc(e: Expr): bool = e.kind != ekEffect
+  doAssert hasViolation(checkAnf(impureRoot, pureCheck), "purity:")
+  let partialRoot = AnfProg[Expr](
+    stmts: @[AnfBinding[Expr](name: "x", rhs: mul(diverge(), lit(0)))],
+    result: refE("x"))
+  var totalCheck = pureCheck
+  totalCheck.isTotal = proc(e: Expr): bool = e.kind != ekDiverge
+  doAssert hasViolation(checkAnf(partialRoot, totalCheck), "totality:")
+  let nonAnf = AnfProg[Expr](
+    stmts: @[AnfBinding[Expr](name: "x",
+      rhs: add(add(input("a"), input("b")), lit(1)))],
+    result: refE("x"))
+  doAssert hasViolation(checkAnf(nonAnf, licmCb), "anfForm:")
 
   # CSE after LICM must rewrite an outer alias inside a nested region.
   let cseAfterLicmExpr = add(mul(input("n"), lit(2)),
