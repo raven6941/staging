@@ -219,7 +219,7 @@ or clone and use `--path:src`.
 nimble test
 ```
 
-Runs 47 test files, each a standalone `nim c -r` of one facility or port;
+Runs 49 test files, each a standalone `nim c -r` of one facility or port;
 the codegen tests additionally compile and run their emitted residual
 programs. CI runs `nimble test` on ubuntu-latest with Nim 2.0.8, 2.2.12,
 and 2.4.0, and on macos-latest with Nim 2.2.12.
