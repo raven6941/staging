@@ -3,7 +3,8 @@
 ## contract consistent.  The relation-specific specialization remains client
 ## code; the skeleton is therefore small, but it is used and earns its place.
 
-import std/[os, osproc, sets, strutils, tables, times]
+import testutil
+import std/[os, sets, strutils, tables, times]
 import staging/specctx
 
 type
@@ -77,19 +78,6 @@ proc specialize(ctx: SpecCtx[AppendoEnv, string, Residual]; first: Term;
     ctx.abort(key)
     raise
 
-proc compileAndRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0
-  createDir(dir / "nimcache")
-  let compiled = execCmdEx(
-    quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-      " --out:" & quoteShell(exe) & " " & quoteShell(source),
-    {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert compiled.exitCode == 0, compiled.output
-  let ran = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert ran.exitCode == 0, ran.output
-  ran.output.strip
-
 proc checkResidual(residual: Residual; xs, ys, zs: seq[int]; expected: bool) =
   let dir = getTempDir() / ("staging-partial-" & $getCurrentProcessId() &
     "-" & $int(epochTime() * 1000))
@@ -103,7 +91,7 @@ proc checkResidual(residual: Residual; xs, ys, zs: seq[int]; expected: bool) =
     else:
       residual.source & "\necho residual(" & $ys & ", " & $zs & ")"
   writeFile(source, "import std/sequtils\n" & body & "\n")
-  doAssert parseBool(compileAndRun(source, exe, dir)) == expected
+  doAssert parseBool(compileRun(source, exe, dir)) == expected
   removeDir(dir)
 
 when isMainModule:

@@ -10,7 +10,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[os, osproc, strutils, times]
+import testutil
+import std/[os, strutils, times]
 
 type
   RowInfo = object
@@ -234,11 +235,6 @@ proc emitStmt(r: Rep[Unit], ind=""): string =
   of skWrite: ind&StreamNode(n.v.node).name&" = "&emitInt(n.iv)
   of skArrWrite: ind&StreamNode(n.arrI.node).name&"["&emitInt(n.index)&"] = "&emitInt(n.valueI)
   else: raise newException(ValueError,"bad stmt")
-
-proc compileRun(src, exe, dir: string): string =
-  let n=findExe("nim"); let c=execCmdEx(quoteShell(n)&" c --hints:off --nimcache:"&quoteShell(dir/"nimcache")&" --out:"&quoteShell(exe)&" "&quoteShell(src),{poUsePath,poStdErrToStdOut},workingDir=dir)
-  doAssert c.exitCode==0,c.output
-  let r=execCmdEx(quoteShell(exe),{poUsePath,poStdErrToStdOut},workingDir=dir); doAssert r.exitCode==0,r.output; r.output.strip
 
 when isMainModule:
   # Load-bearing negative check: without StreamChunkRow -> StreamRow rewrite,

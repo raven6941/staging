@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/traversal
-import std/[os, osproc, strutils, tables, times]
+import testutil
+import std/[os, strutils, tables, times]
 
 type
   Cell = ref object
@@ -162,16 +163,6 @@ proc countCallbacks(): TraversalCallbacks[CountNode] =
     rebuild: proc(n: CountNode; kids: seq[CountNode]): CountNode = n,
     makeRef: proc(x: string): CountNode = CountNode(kind: ckInput, name: x),
     makeLet: proc(x: string; a, b: CountNode): CountNode = a)
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  let r = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
 
 when isMainModule:
   let values = @[25, 60000, 40, 45000, 35, 80000, 50, 90000]

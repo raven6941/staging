@@ -4,7 +4,8 @@ import staging/framework
 import staging/arrays
 import staging/genlet
 import staging/traversal
-import std/[os, osproc, strutils, times, tables]
+import testutil
+import std/[os, strutils, times, tables]
 
 type
   DirectScanner = object
@@ -174,16 +175,6 @@ proc scannerCallbacks(): TraversalCallbacks[ScannerNode] =
     # so makeLet is never invoked with a real hoist here.
     makeLet: proc(x: string; a, b: ScannerNode): ScannerNode = a,
     isPure: proc(n: ScannerNode): bool = n.kind notin {skNew, skNext, skHasNext, skClose, skVarWrite, skArrWrite})
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0, "nim compiler not found on PATH"
-  let r = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-    " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
 
 proc residualSource(csv: string; body: Rep[Unit]; scannerPos, index: Var[int]; output: Arr[string]; count: int): string =
   result = "proc scannerNext(text: string; pos: var int; delim: char): string =\n" &

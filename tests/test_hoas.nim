@@ -1,5 +1,6 @@
 import staging/hoas
-import std/[os, osproc, sequtils, strutils, times]
+import testutil
+import std/[os, sequtils, strutils, times]
 
 proc buildAAB(): Nfa =
   result = newNfa()
@@ -49,16 +50,6 @@ proc emitDfa(dfa: Dfa): string =
   result.add("  for c in s:\n    if table[state].accepted: return true\n")
   result.add("    var k = chars.len\n    for i, x in chars:\n      if x == c: k = i\n")
   result.add("    state = table[state].next[k]\n  table[state].accepted\n")
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  let built = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert built.exitCode == 0, built.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
 
 when isMainModule:
   let dfa = convertNFAtoDFA(buildAAB())

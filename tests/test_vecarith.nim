@@ -4,7 +4,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[os, osproc, strutils, times, math, sequtils]
+import testutil
+import std/[os, strutils, times, math, sequtils]
 
 type
   Vector[T] = Arr[T]
@@ -235,14 +236,6 @@ proc emitVectorDecl(v: Arr[float]): string =
     "var " & name & " = newSeq[float](" & emitInt(n.n) & ")\n" &
     "var " & name & "Index = 0\nwhile " & name & "Index < len(" & name & "):\n  " & name & "[" & name & "Index] = " & emitFloat(n.valueF) & " * " & VectorNode(n.vec.node).name & "[" & name & "Index]\n  " & name & "Index += 1"
   else: raise newException(ValueError, "not a vector declaration")
-
-proc compileRun(src, exe, dir: string): string =
-  let nim = findExe("nim"); doAssert nim.len > 0
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " & quoteShell(src), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 when isMainModule:
   let inputs = [@[1.0, 2.5, -1.5, 4.0], @[7.25], newSeq[float](0)]

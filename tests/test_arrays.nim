@@ -3,7 +3,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[os, osproc, strutils, times]
+import testutil
+import std/[os, strutils, times]
 
 type
   DArr = ref object
@@ -160,15 +161,6 @@ proc emitDecl(a: Arr[int]): string =
 proc emitDecl(v: Var[int]): string =
   let n = ArrayNode(v.node)
   "var " & n.name & " = " & emitInt(n.init)
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  let r = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-    " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
 
 when isMainModule:
   let ss = stagedArraySym()

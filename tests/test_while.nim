@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/traversal
-import std/[os, osproc, strutils, times, tables]
+import testutil
+import std/[os, strutils, times, tables]
 
 type
   SumKind = enum skInput, skLit, skLe, skAdd, skDecl, skRead, skWrite,
@@ -156,17 +157,6 @@ proc sumCallbacks(): TraversalCallbacks[SumNode] =
     rebuild: proc(n: SumNode; kids: seq[SumNode]): SumNode = n,
     makeRef: proc(x: string): SumNode = SumNode(kind: skInput, name: x),
     makeLet: proc(x: string; a, b: SumNode): SumNode = a)
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0, "nim compiler not found on PATH"
-  let r = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
 
 when isMainModule:
   # Load-bearing check: without smartWhile this scanner-sum test cannot be

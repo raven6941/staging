@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/traversal
-import std/[os, osproc, strutils, tables, times]
+import testutil
+import std/[os, strutils, tables, times]
 
 type
   FunKind = enum fkInput, fkAdd, fkSub, fkEq, fkMul, fkIf, fkApp, fkRef, fkArg, fkDef
@@ -177,17 +178,6 @@ proc funCallbacks(): TraversalCallbacks[FunNode] =
     rebuild: proc(n: FunNode; kids: seq[FunNode]): FunNode = n,
     makeRef: proc(x: string): FunNode = FunNode(kind: fkRef, funName: x),
     makeLet: proc(x: string; a, b: FunNode): FunNode = a)
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0, "nim compiler not found on PATH"
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 when isMainModule:
   # Load-bearing check: without smartFun plus the keyed registry this test

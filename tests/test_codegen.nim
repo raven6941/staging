@@ -1,7 +1,8 @@
 ## End-to-end worked example: stage an arithmetic interpreter and run its code.
 
 import staging/framework
-import std/[os, osproc, strutils, times]
+import testutil
+import std/[os, strutils, times]
 
 type
   ArithNodeKind = enum akAdd, akMul, akVar
@@ -58,27 +59,6 @@ proc emit(r: Rep[int]): string =
   of akAdd: "(" & emit(n.left) & " + " & emit(n.right) & ")"
   of akMul: "(" & emit(n.left) & " * " & emit(n.right) & ")"
 
-proc compileAndRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0,
-    "nim compiler not found on PATH; the codegen test requires Nim"
-
-  let nimcache = dir / "nimcache"
-  createDir(nimcache)
-  let compileResult = execCmdEx(
-    quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(nimcache) &
-      " --out:" & quoteShell(exe) &
-      " " & quoteShell(source),
-    {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert compileResult.exitCode == 0,
-    "generated residual did not compile:\n" & compileResult.output
-
-  let runResult = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut},
-    workingDir = dir)
-  doAssert runResult.exitCode == 0,
-    "generated residual did not run:\n" & runResult.output
-  runResult.output.strip
-
 proc checkResidual(x: int) =
   let direct = program(directArith(x))
   let residual = program(stagedArith())
@@ -96,7 +76,7 @@ proc checkResidual(x: int) =
   writeFile(source, sourceText)
   doAssert "staging/" notin sourceText and "import staging" notin sourceText,
     "residual must not depend on the staging library"
-  let output = compileAndRun(source, exe, dir)
+  let output = compileRun(source, exe, dir)
   doAssert parseInt(output) == direct,
     "generated result " & output & " differs from direct result " & $direct
   removeDir(dir)

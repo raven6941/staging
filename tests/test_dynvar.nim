@@ -1,7 +1,8 @@
 ## Acceptance tests for path-local condition tracking over smartIf.
 
 import staging/framework
-import std/[os, osproc, strutils, times]
+import testutil
+import std/[os, strutils, times]
 
 type
   DynNodeKind = enum dkVar, dkEq, dkIf
@@ -48,20 +49,6 @@ proc emitInt(value: Rep[int]): string =
   of dkEq: raise newException(ValueError, "boolean node used as integer")
   of dkIf: "(if " & emitBool(node.condition) & ": " &
     emitInt(node.thenBranch) & " else: " & emitInt(node.elseBranch) & ")"
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0, "nim compiler not found on PATH"
-  let nimcache = dir / "nimcache"
-  createDir(nimcache)
-  let compiled = execCmdEx(
-    quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(nimcache) &
-      " --out:" & quoteShell(exe) & " " & quoteShell(source),
-    {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert compiled.exitCode == 0, "generated residual did not compile:\n" & compiled.output
-  let ran = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert ran.exitCode == 0, "generated residual did not run:\n" & ran.output
-  ran.output.strip
 
 proc runResidual(program: Rep[int], n, m, expected: int) =
   let dir = getTempDir() / ("staging-dynvar-" & $getCurrentProcessId() &

@@ -9,7 +9,8 @@
 ## explicit framework `Var` cells.
 
 import staging/framework
-import std/[os, osproc, strutils, times]
+import testutil
+import std/[os, strutils, times]
 
 type
   RegexPair[B, S] = object
@@ -281,17 +282,6 @@ proc emitDecl(d: RegexDecl): string =
   if d.kind == rdkInt: "var " & d.name & " = " & emitInt(d.initInt)
   else: "var " & d.name & " = " & emitBool(d.initBool)
 
-proc compileRun(source, exe, dir, input: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0, "nim compiler not found on PATH"
-  if not fileExists(exe):
-    let r = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-      " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-    doAssert r.exitCode == 0, r.output
-  let run = execCmdEx(quoteShell(exe) & " " & quoteShell(input), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
-
 type CachedRegex = ref object
   dir, exe: string
   residual: string
@@ -309,6 +299,7 @@ proc makeCached(pattern: string): CachedRegex =
   doAssert "proc " notin src, "handwritten matcher leaked into residual"
   # The input is dynamic by design; argv permits one compile per pattern.
   writeFile(result.dir / "residual.nim", src)
+  compileNim(result.dir / "residual.nim", result.exe, result.dir)
 
 when isMainModule:
   let cases = @[
@@ -327,7 +318,7 @@ when isMainModule:
       if item[0] == pattern: c = item[1]; found = true
     if not found:
       c = makeCached(pattern); cache.add((pattern, c))
-    let stagedValue = parseBool(compileRun(c.dir / "residual.nim", c.exe, c.dir, text))
+    let stagedValue = parseBool(runExe(c.exe, c.dir, text))
     doAssert stagedValue == expected, pattern & " / " & text & " got " & $stagedValue
   let hell = makeCached("hell")
   doAssert "while" in readFile(hell.dir / "residual.nim")

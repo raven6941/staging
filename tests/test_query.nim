@@ -2,7 +2,8 @@
 
 import staging/framework
 import staging/arrays
-import std/[algorithm, os, osproc, strutils, times, sequtils]
+import testutil
+import std/[algorithm, os, strutils, times, sequtils]
 
 type
   RefKind = enum rkField, rkValue
@@ -429,15 +430,6 @@ proc emitDecl(a: Arr[int]): string =
   let n = QueryNode(a.node)
   if n.kind == qkInput: "var " & n.name & " = " & $n.data
   else: "var " & n.name & " = newSeq[int](" & emitInt(n.init) & ")"
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim"); doAssert nim.len > 0
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-    " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
-
 proc runStaged(plan: QueryPlan[Rep[Unit], Var[int], Arr[int]]): seq[int] =
   let dir = getTempDir() / ("query-" & $getCurrentProcessId() & "-" & $int(epochTime() * 1000))
   createDir(dir)

@@ -2,9 +2,10 @@
 
 import staging/framework
 import staging/arrays
-import std/[math, os, osproc, sequtils, strutils]
+import std/[math, sequtils, strutils]
 when isMainModule:
-  import std/times
+  import std/[os, times]
+  import testutil
 
 type
   ClassTag* = enum ctCartesian, ctPolar
@@ -206,14 +207,6 @@ proc emitComplexProgram(v: VectorComplex): string =
     "\nvar i = 0\nwhile i < len(" & lenName & "):\n  let z = " & expr.replace("[0]", "[i]") &
     "\n  echo z.re, \" \", z.im\n  i += 1"
 
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  let built = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") &
-    " --out:" & quoteShell(exe) & " " & quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert built.exitCode == 0, built.output
-  let run = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert run.exitCode == 0, run.output
-  run.output.strip
 proc directConj(x: Complex): Complex =
   if x.clzz == ctCartesian: Complex(re: x.re, im: -x.im, r: 0.0, theta: 0.0, clzz: ctCartesian)
   else: Complex(re: x.r * cos(-x.theta), im: x.r * sin(-x.theta), r: 0.0, theta: 0.0, clzz: ctCartesian)

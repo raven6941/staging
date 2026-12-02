@@ -1,7 +1,8 @@
 ## Staged Ackermann specialization: a static tower of residual functions.
 
 import staging/framework
-import std/[os, osproc, strutils, tables, times]
+import testutil
+import std/[os, strutils, tables, times]
 
 type
   AckKind = enum
@@ -111,17 +112,6 @@ proc emitFun(r: Rep[proc(x: int): int]): string =
   n.funName
 
 proc commentIsPure(n: AckNode): bool = n.kind != akComment
-
-proc compileRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0, "nim compiler not found on PATH"
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" &
-    quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " &
-    quoteShell(source), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 proc residualSource(state: AckState, residual: Rep[int]): string =
   result = "import std/os\n\n"

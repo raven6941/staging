@@ -5,7 +5,8 @@
 ## require a second language or any framework changes.
 
 import staging/framework
-import std/[os, osproc, sequtils, strutils, tables, times]
+import testutil
+import std/[os, sequtils, strutils, tables, times]
 
 type
   TermKind = enum tkI, tkB, tkV, tkP, tkL, tkA, tkIf
@@ -282,16 +283,6 @@ proc residualProgram(r: Rep[Value], st: SState): string =
       result &= "proc " & d.name & "(" & d.param & ": Value): Value =\n"
       result &= emitBody(i, "  ")
   result &= "when isMainModule:\n  echo " & emitValue(r) & ".n\n"
-
-proc compileRun(src, exe, dir: string): string =
-  let nim = if fileExists(getHomeDir() / ".nimble/bin/nim"): getHomeDir() / ".nimble/bin/nim" else: findExe("nim")
-  doAssert nim.len > 0
-  createDir(dir / "nimcache")
-  let c = execCmdEx(quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(dir / "nimcache") & " --out:" & quoteShell(exe) & " " & quoteShell(src), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
 
 proc Y(c: bool): Term = L(c, "fun", A(L(c, "F", A(V("F"), V("F"))), L(c, "F", A(V("fun"), L(c, "x", A(A(V("F"), V("F")), V("x")))))))
 proc fib(c: bool): Term = L(c, "fib", L(c, "n", If(A(P("<"), V("n"), I(2)), V("n"), A(P("+"), A(V("fib"), A(P("-"), V("n"), I(1))), A(V("fib"), A(P("-"), V("n"), I(2)))))))

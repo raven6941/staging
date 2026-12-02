@@ -1,6 +1,7 @@
 import staging/framework
 import staging/traversal
-import std/[os, osproc, strutils, tables, times, sequtils]
+import testutil
+import std/[os, strutils, tables, times, sequtils]
 
 type
   Person = object
@@ -627,15 +628,13 @@ proc directXpath(p: Path, xs: seq[PlainNode]): seq[int] =
       for s in xs:
         if directPath(p, root, s, xs): result.add(s.id)
 
-proc compileRun(src: string): string =
+proc runLinq(src: string): string =
   let dir = getTempDir() / ("linq-" & $epochTime().int & "-" & $funCounter)
-  createDir(dir); let path = dir / "main.nim"; let exe = dir / "main"
+  createDir(dir)
+  let path = dir / "main.nim"
+  let exe = dir / "main"
   writeFile(path, "import std/strutils\n" & src)
-  let c = execCmdEx(quoteShell(findExe("nim")) & " c --hints:off --nimcache:" & quoteShell(dir / "cache") & " --out:" & quoteShell(exe) & " " & quoteShell(path), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert c.exitCode == 0, c.output
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert r.exitCode == 0, r.output
-  r.output.strip
+  result = compileRun(path, exe, dir, nimcache = dir / "cache")
 
 proc linqChildren(n: IRNode): seq[IRNode] =
   ## Child IR nodes for the traversal callbacks. A DBFor child is listed
@@ -838,7 +837,7 @@ when isMainModule:
   let q = rangeFromNames(db, liftNow("Edna"), liftNow("Bert"))
   doAssert oracleRangeNames(data, "Edna", "Bert") == @["Cora", "Drew", "Edna"]
   let source = "type Person = object\n  name: string\n  age: int\ntype NameRow = object\n  name: string\ntype DB = object\n  people: seq[Person]\nlet db = DB(people: @[Person(name: \"Alex\", age: 60), Person(name: \"Bert\", age: 55), Person(name: \"Cora\", age: 33), Person(name: \"Drew\", age: 31), Person(name: \"Edna\", age: 21), Person(name: \"Fred\", age: 60)])\nvar results: seq[NameRow] = @[]\n" & emitNames(q, "results", "") & "for x in results: echo x.name\n"
-  doAssert compileRun(source) == "Cora\nDrew\nEdna"
+  doAssert runLinq(source) == "Cora\nDrew\nEdna"
   let t0 = And(Above(30), Below(40))
   let thirtySomethings3 = satisfies(P(t0))
   let t1 = Not(Or(Below(30), Above(40)))
@@ -847,7 +846,7 @@ when isMainModule:
   let nestedPredicate = satisfies(P(Or(Above(55), Below(25))))
   proc runNames(q: Rep[seq[NameRow]]): string =
     let src = "type Person = object\n  name: string\n  age: int\ntype NameRow = object\n  name: string\ntype DB = object\n  people: seq[Person]\nlet db = DB(people: @[Person(name: \"Alex\", age: 60), Person(name: \"Bert\", age: 55), Person(name: \"Cora\", age: 33), Person(name: \"Drew\", age: 31), Person(name: \"Edna\", age: 21), Person(name: \"Fred\", age: 60)])\nvar results: seq[NameRow] = @[]\n" & emitNames(q, "results", "") & "for x in results: echo x.name\n"
-    compileRun(src)
+    runLinq(src)
   doAssert runNames(thirtySomethings3) == oracleSatisfies(data, proc(age: int): bool = 30 <= age and age < 40).join("\n")
   doAssert runNames(thirtySomethings4) == oracleSatisfies(data, proc(age: int): bool = not (age < 30 or age >= 40)).join("\n")
   doAssert runNames(aboveFifty) == oracleSatisfies(data, proc(age: int): bool = age >= 50).join("\n")
@@ -908,10 +907,10 @@ when isMainModule:
   doAssert occurrences(wrapped.node, cb).getOrDefault("field") == 0
   doAssert occurrences(wrapped.node, linqCallbacksOpen()).getOrDefault("field") > 0
   let orgSource = "type DptRow = object\n  dpt: string\ntype EmpRow = object\n  dpt, emp: string\ntype TaskRow = object\n  emp, tsk: string\ntype Org = object\n  departments: seq[DptRow]\n  employees: seq[EmpRow]\n  tasks: seq[TaskRow]\nlet org = Org(departments: @[DptRow(dpt: \"Product\"), DptRow(dpt: \"Quality\"), DptRow(dpt: \"Research\"), DptRow(dpt: \"Sales\")], employees: @[EmpRow(dpt: \"Product\", emp: \"Alex\"), EmpRow(dpt: \"Product\", emp: \"Bert\"), EmpRow(dpt: \"Research\", emp: \"Cora\"), EmpRow(dpt: \"Research\", emp: \"Drew\"), EmpRow(dpt: \"Research\", emp: \"Edna\"), EmpRow(dpt: \"Sales\", emp: \"Fred\")], tasks: @[TaskRow(emp: \"Alex\", tsk: \"build\"), TaskRow(emp: \"Bert\", tsk: \"build\"), TaskRow(emp: \"Cora\", tsk: \"abstract\"), TaskRow(emp: \"Cora\", tsk: \"build\"), TaskRow(emp: \"Cora\", tsk: \"design\"), TaskRow(emp: \"Drew\", tsk: \"abstract\"), TaskRow(emp: \"Drew\", tsk: \"design\"), TaskRow(emp: \"Edna\", tsk: \"abstract\"), TaskRow(emp: \"Edna\", tsk: \"call\"), TaskRow(emp: \"Edna\", tsk: \"design\"), TaskRow(emp: \"Fred\", tsk: \"call\")])\nvar results: seq[DptRow] = @[]\n" & emitDpts(expertise(liftNow("abstract")), "results", "") & "for x in results: echo x.dpt\n"
-  doAssert compileRun(orgSource) == "Quality\nResearch"
-  let buildResult = compileRun(orgSource.replace("== \"abstract\"", "== \"build\""))
+  doAssert runLinq(orgSource) == "Quality\nResearch"
+  let buildResult = runLinq(orgSource.replace("== \"abstract\"", "== \"build\""))
   doAssert buildResult == "Product\nQuality"
-  doAssert compileRun(orgSource.replace("== \"abstract\"", "== \"call\"")) == "Quality\nSales"
+  doAssert runLinq(orgSource.replace("== \"abstract\"", "== \"call\"")) == "Quality\nSales"
   let orgResidual = emitDpts(expertise(liftNow("abstract")), "results", "")
   doAssert orgResidual.contains("var exists") and orgResidual.contains("for")
   doAssert "exists(" notin orgResidual and "materialize" notin orgResidual
@@ -921,7 +920,7 @@ when isMainModule:
   let nestedOrg = nestedOrgQuery()
   let nestedSource = "type NestedEmpRow = object\n  emp: string\n  tasks: seq[string]\ntype NestedDptRow = object\n  dpt: string\n  employees: seq[NestedEmpRow]\ntype OrgDpt = object\n  dpt: string\ntype OrgEmp = object\n  dpt, emp: string\ntype OrgTask = object\n  emp, tsk: string\ntype Org = object\n  departments: seq[OrgDpt]\n  employees: seq[OrgEmp]\n  tasks: seq[OrgTask]\nlet org = Org(departments: @[OrgDpt(dpt: \"Product\"), OrgDpt(dpt: \"Quality\"), OrgDpt(dpt: \"Research\"), OrgDpt(dpt: \"Sales\")], employees: @[OrgEmp(dpt: \"Product\", emp: \"Alex\"), OrgEmp(dpt: \"Product\", emp: \"Bert\"), OrgEmp(dpt: \"Research\", emp: \"Cora\"), OrgEmp(dpt: \"Research\", emp: \"Drew\"), OrgEmp(dpt: \"Research\", emp: \"Edna\"), OrgEmp(dpt: \"Sales\", emp: \"Fred\")], tasks: @[OrgTask(emp: \"Alex\", tsk: \"build\"), OrgTask(emp: \"Bert\", tsk: \"build\"), OrgTask(emp: \"Cora\", tsk: \"abstract\"), OrgTask(emp: \"Cora\", tsk: \"build\"), OrgTask(emp: \"Cora\", tsk: \"design\"), OrgTask(emp: \"Drew\", tsk: \"abstract\"), OrgTask(emp: \"Drew\", tsk: \"design\"), OrgTask(emp: \"Edna\", tsk: \"abstract\"), OrgTask(emp: \"Edna\", tsk: \"call\"), OrgTask(emp: \"Edna\", tsk: \"design\"), OrgTask(emp: \"Fred\", tsk: \"call\")])\nvar results: seq[NestedDptRow] = @[]\n" & emitNestedDpts(nestedOrg, "results", "") & "for d in results:\n  if d.employees.len == 0:\n    echo d.dpt & \"|\"\n  else:\n    for e in d.employees:\n      echo d.dpt & \"|\" & e.emp & \"|\" & e.tasks.join(\",\")\n"
   let nestedOracle = "Product|Alex|build\nProduct|Bert|build\nQuality|\nResearch|Cora|abstract,build,design\nResearch|Drew|abstract,design\nResearch|Edna|abstract,call,design\nSales|Fred|call"
-  doAssert compileRun(nestedSource) == nestedOracle
+  doAssert runLinq(nestedSource) == nestedOracle
   let nestedResidual = emitNestedDpts(nestedOrg, "results", "")
   doAssert nestedResidual.contains("var nestedEmployees") and nestedResidual.contains("var nestedTasks")
   doAssert nestedResidual.count("for ") >= 3
@@ -934,9 +933,9 @@ when isMainModule:
     .replace("type NestedEmpRow", "type DptRow = object\n  dpt: string\ntype NestedEmpRow") &
     "var results: seq[DptRow] = @[]\n" & emitDpts(expertise2Query, "results", "") &
     "for d in results: echo d.dpt\n"
-  doAssert compileRun(expertise2Source) == "Quality\nResearch"
-  doAssert compileRun(expertise2Source.replace("== \"abstract\"", "== \"build\"")) == "Product\nQuality"
-  doAssert compileRun(expertise2Source.replace("== \"abstract\"", "== \"call\"")) == "Quality\nSales"
+  doAssert runLinq(expertise2Source) == "Quality\nResearch"
+  doAssert runLinq(expertise2Source.replace("== \"abstract\"", "== \"build\"")) == "Product\nQuality"
+  doAssert runLinq(expertise2Source.replace("== \"abstract\"", "== \"call\"")) == "Quality\nSales"
   let expertise2Residual = emitDpts(expertise2Query, "results", "")
   doAssert "in org.employees" in expertise2Residual
   doAssert "in org.tasks" in expertise2Residual
@@ -973,6 +972,6 @@ when isMainModule:
     let residual = emitInts(staged, "results", "")
     doAssert "xml.nodes" in residual and "var exists" in residual
     doAssert "any(" notin residual and "path(" notin residual
-    doAssert compileRun(xmlSource & "var results: seq[int] = @[]\n" & residual &
+    doAssert runLinq(xmlSource & "var results: seq[int] = @[]\n" & residual &
       "for x in results: echo x\n") == expected
   echo "ok: linq staged database comprehensions, normalization, effects, and residual execution"

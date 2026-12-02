@@ -1,7 +1,8 @@
 ## Acceptance tests for smartIf: thunked branches and residual conditionals.
 
 import staging/framework
-import std/[os, osproc, strutils, times]
+import testutil
+import std/[os, strutils, times]
 
 type
   ArithNodeKind = enum akAdd, akMul, akVar, akIf
@@ -60,20 +61,6 @@ proc emitInt(r: Rep[int]): string =
   of akMul: "(" & emitInt(n.left) & " * " & emitInt(n.right) & ")"
   of akIf: "(if " & emitBool(n.condition) & ": " & emitInt(n.thenBranch) &
     " else: " & emitInt(n.elseBranch) & ")"
-
-proc compileAndRun(source, exe, dir: string): string =
-  let nim = findExe("nim")
-  doAssert nim.len > 0, "nim compiler not found on PATH"
-  let nimcache = dir / "nimcache"
-  createDir(nimcache)
-  let compiled = execCmdEx(
-    quoteShell(nim) & " c --hints:off --nimcache:" & quoteShell(nimcache) &
-      " --out:" & quoteShell(exe) & " " & quoteShell(source),
-    {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert compiled.exitCode == 0, "generated residual did not compile:\n" & compiled.output
-  let ran = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  doAssert ran.exitCode == 0, "generated residual did not run:\n" & ran.output
-  ran.output.strip
 
 when isMainModule:
   # Static condition: only the selected thunk runs and its value is folded.
@@ -137,7 +124,7 @@ when isMainModule:
     let exe = dir / "residual"
     writeFile(source, generated)
     let expected = if cVal: directTrue else: directFalse
-    doAssert parseInt(compileAndRun(source, exe, dir)) == expected,
+    doAssert parseInt(compileRun(source, exe, dir)) == expected,
       "residual with c=" & $cVal & " disagrees with direct evaluation"
     removeDir(dir)
   echo "ok: smartIf folds, residualizes, short-circuits, and codegens"
