@@ -1,8 +1,9 @@
 ## Regression tests for the generic traversal API.
 
-import std/[os, osproc, strutils, tables, times]
+import std/[os, strutils, tables, times]
 import staging/genlet
 import staging/traversal
+import testutil
 
 proc num(t: GTree): int = parseInt(t.name)
 
@@ -56,14 +57,16 @@ proc emittedValue(t: GTree; expected: int): bool =
   else:
     main &= "  echo " & nimExpr(t) & "\n"
   writeFile(source, "let x = 4\nlet a2 = 2\nlet a3 = 3\n" & main)
-  let c = execCmdEx("nim c --hints:off --nimcache:" & quoteShell(dir / "cache") &
-    " --out:" & quoteShell(exe) & " " & quoteShell(source),
-    {poUsePath, poStdErrToStdOut}, workingDir = dir)
-  if c.exitCode != 0: removeDir(dir); return false
-  let r = execCmdEx(quoteShell(exe), {poUsePath, poStdErrToStdOut},
-    workingDir = dir)
-  removeDir(dir)
-  r.exitCode == 0 and parseInt(r.output.strip) == expected
+  # Shared runner (#194): compile failure or run failure -> false, with
+  # the temp dir removed on every path. A non-integer residual output
+  # still raises ValueError, as before (parseInt is unguarded).
+  try:
+    compileNim(source, exe, dir, nimcache = dir / "cache")
+    parseInt(runExe(exe, dir)) == expected
+  except AssertionDefect:
+    false
+  finally:
+    removeDir(dir)
 
 when isMainModule:
   let cb = gtreeCallbacks()
