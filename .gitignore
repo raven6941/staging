@@ -52,3 +52,5 @@ tests/test_veccomplex_arith
 tests/test_compiler
 tests/test_linq
 tests/test_scopegenlet
+tests/test_anf_fixpoint
+tests/test_rewalk_bench
